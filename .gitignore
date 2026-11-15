@@ -1,0 +1,6 @@
+# run output
+agents/logs/
+*.log
+# demo artefacts
+never-twice-demo-*/
+agents/PAUSED

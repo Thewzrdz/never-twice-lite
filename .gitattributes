@@ -1,0 +1,6 @@
+# Shell scripts must keep LF line endings or bash fails on them.
+*.sh text eol=lf
+# PowerShell scripts: Git normalizes to LF in the repo; checkout follows the platform setting.
+*.ps1 text
+*.md text
+*.conf text eol=lf
