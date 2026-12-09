@@ -34,7 +34,12 @@ else
   esac
   [ -n "$WHO" ] || { echo "The demo needs Hermes Agent (hermes) or Claude Code (claude) on PATH. It runs two real agent sessions. Install one, then run this again."; exit 1; }
 fi
-DEMO="${DIR:-${TMPDIR:-/tmp}/never-twice-demo-$(date +%Y%m%d-%H%M%S)}"
+if [ -n "$DIR" ]; then DEMO="$DIR"
+else
+  # A new folder that only you can write to (mktemp -d, mode 700), with a random part in the name so another
+  # user of a shared temp folder cannot create it first and change the scripts the demo then runs.
+  DEMO=$(mktemp -d "${TMPDIR:-/tmp}/never-twice-demo-$(date +%Y%m%d-%H%M%S)-XXXXXX") || { echo "setup failed: mktemp -d"; exit 1; }
+fi
 if [ -e "$DEMO" ] && [ -n "$(ls -A "$DEMO" 2>/dev/null)" ]; then
   echo "refused: $DEMO already exists and is not empty. The demo only runs in a new folder."; exit 2
 fi
