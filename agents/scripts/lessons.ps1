@@ -10,6 +10,9 @@ $Brain = if ($env:BRAIN) { $env:BRAIN } else { Split-Path (Split-Path $PSScriptR
 $F = if ($env:LESSONS_FILE) { $env:LESSONS_FILE } else { Join-Path $Brain 'agents/LESSONS.md' }
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 function Fail([string]$Msg, [int]$Code) { [Console]::Error.WriteLine("lessons.ps1: $Msg"); exit $Code }
+# control characters other than tab; check prints them as ? so a bad entry cannot send escape sequences to the terminal
+$Ctrl = '[\x00-\x08\x0A-\x1F\x7F]'
+function Clean([string]$s) { return ($s -replace $Ctrl, '?') }
 if ($args.Count -lt 1) { Fail 'usage: lessons.ps1 --last N | --area AREA | --prompt [AREA] | add AREA RULE WHY HOW | recurring | check' 2 }
 if (-not (Test-Path -LiteralPath $F)) { Fail "$F not found" 1 }
 
@@ -55,10 +58,10 @@ switch ($args[0]) {
   'add' {
     if ($args.Count -ne 5) { Fail 'usage: lessons.ps1 add AREA "RULE" "WHY" "HOW"' 2 }
     $area = $args[1]; $rule = $args[2]; $why = $args[3]; $how = $args[4]
-    if ($area -cnotmatch '^[a-z0-9][a-z0-9-]*$') { Fail 'area must be lowercase letters, digits and hyphens' 2 }
+    if ($area -cnotmatch '^[a-z0-9][a-z0-9-]*\z') { Fail 'area must be lowercase letters, digits and hyphens' 2 }
     foreach ($v in @($rule, $why, $how)) {
       if ([string]::IsNullOrWhiteSpace($v)) { Fail 'rule, why and how must not be empty' 2 }
-      if ($v -match "[`r`n]") { Fail 'each field must be one line' 2 }
+      if ($v -match $Ctrl) { Fail 'each field must be one line, with no control characters' 2 }
     }
     if ($rule.Contains('|')) { Fail 'the rule must not contain |' 2 }
     $day = if ($env:LESSON_DATE) { $env:LESSON_DATE } else { Get-Date -Format 'yyyy-MM-dd' }
@@ -85,9 +88,15 @@ switch ($args[0]) {
     $bad = 0
     foreach ($x in (Get-Entries)) {
       $body = @($x.Lines)
-      if ($x.Head -cnotmatch '^## \d{4}-\d{2}-\d{2} \| [a-z0-9][a-z0-9-]* \| [^|]+$') { Write-Output "bad heading: $($x.Head)"; $bad = 1 }
-      elseif (-not ($body | Where-Object { $_ -cmatch '^Why: .' })) { Write-Output "missing Why: line: $($x.Head)"; $bad = 1 }
-      elseif (-not ($body | Where-Object { $_ -cmatch '^How to apply: .' })) { Write-Output "missing How to apply: line: $($x.Head)"; $bad = 1 }
+      if ($x.Head -cnotmatch '^## \d{4}-\d{2}-\d{2} \| [a-z0-9][a-z0-9-]* \| [^|]+$') { Write-Output "bad heading: $(Clean $x.Head)"; $bad = 1 }
+      elseif (-not ($body | Where-Object { $_ -cmatch '^Why: .' })) { Write-Output "missing Why: line: $(Clean $x.Head)"; $bad = 1 }
+      elseif (-not ($body | Where-Object { $_ -cmatch '^How to apply: .' })) { Write-Output "missing How to apply: line: $(Clean $x.Head)"; $bad = 1 }
+    }
+    # ReadAllLines also splits at a lone carriage return, so read the raw text to find one
+    $n = 0
+    foreach ($ln in ([IO.File]::ReadAllText($F) -replace "`r`n", "`n").Split("`n")) {
+      $n++
+      if ($ln -match '[\x00-\x08\x0B-\x1F\x7F]') { Write-Output "control character in line ${n}: $(Clean $ln)"; $bad = 1 }
     }
     exit $bad
   }
