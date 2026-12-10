@@ -69,6 +69,20 @@ Test-Result ($rc -eq 2 -and (Test-Path -LiteralPath (Join-Path $b 'victim/keep')
 Test-Result ($LASTEXITCODE -eq 0) 'run-job.ps1 accepts a plain job name'
 $env:BRAIN = $null; $env:AGENT_CMD = $null
 
+# Finding E: when the agent is a .cmd or .bat file, run-job.ps1 refuses values that cmd.exe would interpret
+$bin = Join-Path $Work 'bin'; New-Item -ItemType Directory -Path $bin | Out-Null
+[IO.File]::WriteAllText((Join-Path $bin 'hermes.cmd'), "@echo off`r`necho HERMES ARGS: %*`r`n")
+[IO.File]::WriteAllText((Join-Path $bin 'pwned.cmd'), "@echo off`r`necho pwned> `"%~dp0PWNED`"`r`n")
+$savedPath = $env:PATH; $env:PATH = "$bin;$env:PATH"; $env:AGENT = 'hermes'
+$env:BRAIN = New-Brain 'b&pwned'
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Rj 'cmdjob' 'agents/jobs/writer.md' 60 2>&1 | Out-Null; $rc = $LASTEXITCODE
+Test-Result ($rc -eq 2 -and -not (Test-Path -LiteralPath (Join-Path $bin 'PWNED'))) "run-job.ps1 refuses a project folder with & when the agent is a .cmd file, and runs nothing (exit $rc)"
+$env:BRAIN = New-Brain 'plain'
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Rj 'cmdjob' 'agents/jobs/writer.md' 60 2>&1 | Out-Null; $rc = $LASTEXITCODE
+$log = Get-ChildItem -LiteralPath (Join-Path $env:BRAIN 'agents/logs') -Filter 'cmdjob-*.log' | Select-Object -First 1
+Test-Result ($rc -eq 0 -and $log -and ([IO.File]::ReadAllText($log.FullName) -match 'HERMES ARGS: chat -Q --in ')) "run-job.ps1 still runs a .cmd agent from a plain folder (exit $rc)"
+$env:PATH = $savedPath; $env:AGENT = $null; $env:BRAIN = $null
+
 Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue
 Write-Output "passed: $($script:Passed)  failed: $($script:Failed)"
 if ($script:Failed -gt 0) { exit 1 }

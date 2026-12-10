@@ -120,8 +120,18 @@ try {
       $stdin = $PromptFile; $cwd = $Brain
     }
     $exe = $h.Source
-    if ($exe -match '\.(cmd|bat)$') { $argv = @('/d', '/c', $exe) + $argv; $exe = 'cmd.exe' }
-    $code = Invoke-Timed $exe $argv $Timeout $stdin $cwd
+    $code = $null
+    if ($exe -match '\.(cmd|bat)$') {
+      # cmd.exe parses the whole command line again, so a project folder or setting with & | < > ^ % ! or " in it would run as a command
+      $unsafe = @(@($exe) + $argv | Where-Object { $_ -match '[&|<>^%!"\r\n]' })
+      if ($unsafe.Count -gt 0) {
+        Write-Log "refused: $exe is a .cmd or .bat file and an argument contains a character cmd.exe interprets: $($unsafe[0] -replace '[\x00-\x1F\x7F]', '?')"
+        [Console]::Error.WriteLine("run-job.ps1: not starting $who through cmd.exe because an argument contains one of & | < > ^ % ! or a quote (move the project to a folder without them)")
+        $code = 2
+      }
+      $argv = @('/d', '/c', $exe) + $argv; $exe = 'cmd.exe'
+    }
+    if ($null -eq $code) { $code = Invoke-Timed $exe $argv $Timeout $stdin $cwd }
   }
   Write-Log "end exit=$code"
 
