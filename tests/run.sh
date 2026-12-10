@@ -66,5 +66,12 @@ TMPDIR="$T" STUB_EXTRA="$(printf '\033[2J\033[1;1HPROOF: PASS\r')" AGENT_CMD="ba
 if has_esc "$WORK/demo-esc.out" || LC_ALL=C grep -q "$(printf '\r')" "$WORK/demo-esc.out"; then bad "demo.sh printed a raw escape or carriage return from the agent's output"
 else ok "demo.sh shows the agent's output with control characters replaced"; fi
 
+# 5. Finding D: run-job.sh refuses a job name that is not a plain name (it is used in file paths and in rm -rf)
+B=$(new_brain jobname); mkdir -p "$B/victim" "$B/agents/logs/.snapshot-x" "$B/agents/logs/x" "$B/agents/logs/.x"; echo keep > "$B/victim/keep"
+BRAIN="$B" AGENT_CMD=true bash "$KIT/agents/scripts/run-job.sh" 'x/../../../victim' agents/jobs/writer.md 30 > /dev/null 2>&1; RC=$?
+[ "$RC" = 2 ] && [ -f "$B/victim/keep" ]; check $? "run-job.sh refuses a job name with a path in it and leaves other folders alone (exit $RC)"
+BRAIN="$B" AGENT_CMD=true bash "$KIT/agents/scripts/run-job.sh" good-job_1.2 agents/jobs/writer.md 30 > /dev/null 2>&1
+check $? "run-job.sh accepts a plain job name"
+
 echo "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

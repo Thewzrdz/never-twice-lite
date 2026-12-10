@@ -7,6 +7,8 @@
 # AGENT picks the agent: auto (default: hermes if the hermes command is on PATH, else claude), hermes or claude.
 param([string]$Job, [string]$JobFile, [int]$Timeout = 300, [string]$Task = '')
 if (-not $Job -or -not $JobFile) { [Console]::Error.WriteLine('usage: run-job.ps1 <job-name> <job-file> [timeout-seconds] [task-file]'); exit 2 }
+# The job name becomes part of file names under agents/logs (and of a folder that is deleted with Remove-Item -Recurse), so it must be a plain name
+if ($Job -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\z') { [Console]::Error.WriteLine('run-job.ps1: the job name must be letters, digits, dot, underscore and hyphen, starting with a letter or digit'); exit 2 }
 $Brain = if ($env:BRAIN) { $env:BRAIN } else { Split-Path (Split-Path $PSScriptRoot) }
 $env:BRAIN = $Brain
 $S = Join-Path $Brain 'agents/scripts'

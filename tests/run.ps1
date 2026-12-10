@@ -58,6 +58,17 @@ $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $demo -Dir (Joi
 Test-Result (-not $out.Contains($Esc)) "demo.ps1 shows the agent's output with control characters replaced"
 $env:STUB_EXTRA = $null; $env:AGENT_CMD = $null
 
+# Finding D: run-job.ps1 refuses a job name that is not a plain name (it is used in file paths and in Remove-Item -Recurse)
+$Rj = Join-Path $Kit 'agents/scripts/run-job.ps1'
+$b = New-Brain 'jobname'; New-Item -ItemType Directory -Path (Join-Path $b 'victim') | Out-Null
+[IO.File]::WriteAllText((Join-Path $b 'victim/keep'), 'keep')
+$env:BRAIN = $b; $env:AGENT_CMD = 'exit 0'
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Rj 'x\..\..\..\victim' 'agents/jobs/writer.md' 30 2>&1 | Out-Null; $rc = $LASTEXITCODE
+Test-Result ($rc -eq 2 -and (Test-Path -LiteralPath (Join-Path $b 'victim/keep'))) "run-job.ps1 refuses a job name with a path in it and leaves other folders alone (exit $rc)"
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Rj 'good-job_1.2' 'agents/jobs/writer.md' 30 2>&1 | Out-Null
+Test-Result ($LASTEXITCODE -eq 0) 'run-job.ps1 accepts a plain job name'
+$env:BRAIN = $null; $env:AGENT_CMD = $null
+
 Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue
 Write-Output "passed: $($script:Passed)  failed: $($script:Failed)"
 if ($script:Failed -gt 0) { exit 1 }
