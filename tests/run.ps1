@@ -10,7 +10,7 @@ $Esc = [string][char]27
 function Test-Result([bool]$Cond, [string]$Name) {
   if ($Cond) { Write-Output "ok   $Name"; $script:Passed++ } else { Write-Output "FAIL $Name"; $script:Failed++ }
 }
-function New-Brain([string]$Name) {
+function Copy-Brain([string]$Name) {
   $b = Join-Path $Work $Name
   New-Item -ItemType Directory -Path $b | Out-Null
   Copy-Item -Recurse -LiteralPath (Join-Path $Kit 'agents') -Destination $b
@@ -22,7 +22,7 @@ $Lp = Join-Path $Kit 'agents/scripts/lessons.ps1'
 $Cr = Join-Path $Kit 'agents/scripts/check-run.ps1'
 
 # Finding B: lessons.ps1 add refuses line breaks and control characters; check and check-run flag them
-$b = New-Brain 'lessons'; $env:BRAIN = $b; $env:LESSONS_FILE = $null
+$b = Copy-Brain 'lessons'; $env:BRAIN = $b; $env:LESSONS_FILE = $null
 $L = Join-Path $b 'agents/LESSONS.md'; $orig = [IO.File]::ReadAllText($L)
 & $Lp add ok 'Write prices as USD 48' 'A reviewer rejected it' 'Rewrite every price' | Out-Null
 Test-Result ($LASTEXITCODE -eq 0) 'lessons.ps1 add accepts a normal lesson'
@@ -60,7 +60,7 @@ $env:STUB_EXTRA = $null; $env:AGENT_CMD = $null
 
 # Finding D: run-job.ps1 refuses a job name that is not a plain name (it is used in file paths and in Remove-Item -Recurse)
 $Rj = Join-Path $Kit 'agents/scripts/run-job.ps1'
-$b = New-Brain 'jobname'; New-Item -ItemType Directory -Path (Join-Path $b 'victim') | Out-Null
+$b = Copy-Brain 'jobname'; New-Item -ItemType Directory -Path (Join-Path $b 'victim') | Out-Null
 [IO.File]::WriteAllText((Join-Path $b 'victim/keep'), 'keep')
 $env:BRAIN = $b; $env:AGENT_CMD = 'exit 0'
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Rj 'x\..\..\..\victim' 'agents/jobs/writer.md' 30 2>&1 | Out-Null; $rc = $LASTEXITCODE
@@ -74,10 +74,10 @@ $bin = Join-Path $Work 'bin'; New-Item -ItemType Directory -Path $bin | Out-Null
 [IO.File]::WriteAllText((Join-Path $bin 'hermes.cmd'), "@echo off`r`necho HERMES ARGS: %*`r`n")
 [IO.File]::WriteAllText((Join-Path $bin 'pwned.cmd'), "@echo off`r`necho pwned> `"%~dp0PWNED`"`r`n")
 $savedPath = $env:PATH; $env:PATH = "$bin;$env:PATH"; $env:AGENT = 'hermes'
-$env:BRAIN = New-Brain 'b&pwned'
+$env:BRAIN = Copy-Brain 'b&pwned'
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Rj 'cmdjob' 'agents/jobs/writer.md' 60 2>&1 | Out-Null; $rc = $LASTEXITCODE
 Test-Result ($rc -eq 2 -and -not (Test-Path -LiteralPath (Join-Path $bin 'PWNED'))) "run-job.ps1 refuses a project folder with & when the agent is a .cmd file, and runs nothing (exit $rc)"
-$env:BRAIN = New-Brain 'plain'
+$env:BRAIN = Copy-Brain 'plain'
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Rj 'cmdjob' 'agents/jobs/writer.md' 60 2>&1 | Out-Null; $rc = $LASTEXITCODE
 $log = Get-ChildItem -LiteralPath (Join-Path $env:BRAIN 'agents/logs') -Filter 'cmdjob-*.log' | Select-Object -First 1
 Test-Result ($rc -eq 0 -and $log -and ([IO.File]::ReadAllText($log.FullName) -match 'HERMES ARGS: chat -Q --in ')) "run-job.ps1 still runs a .cmd agent from a plain folder (exit $rc)"

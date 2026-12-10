@@ -21,7 +21,7 @@ New-Item -ItemType Directory -Force -Path $Logs | Out-Null
 
 function Write-Log([string]$m) { [IO.File]::AppendAllText($Log, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [$Job] $m`n", $Utf8) }
 function Conf([string]$k, [string]$d) {
-  $e = [Environment]::GetEnvironmentVariable($k); if ($e -ne $null) { return $e }
+  $e = [Environment]::GetEnvironmentVariable($k); if ($null -ne $e) { return $e }
   $f = Join-Path $S 'never-twice.conf'
   if (Test-Path $f) { $l = Get-Content $f | Where-Object { $_ -match "^$k=" } | Select-Object -Last 1; if ($l) { $v = $l.Substring($k.Length + 1).Trim(); if ($v) { return $v } } }
   return $d

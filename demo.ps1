@@ -54,7 +54,7 @@ function Review([string]$file, [string]$amount) {
   if (-not $t.Contains("USD $amount")) { return "REJECT: 'USD $amount' not found" }
   return "PASS: price written as USD $amount"
 }
-function New-Task([string]$id, [string]$product, [string]$price, [string]$out) {
+function Write-TaskFile([string]$id, [string]$product, [string]$price, [string]$out) {
   $body = @"
 ---
 id: $id
@@ -87,7 +87,7 @@ $OutB = 'out/fuji-blurb.md'
 
 if ($Control) {
   Write-Output $Line; Write-Output 'CONTROL: task B in a fresh folder, no lesson'; Write-Output $Line
-  New-Task "$Day-002" 'Fuji sampler box' '36' $OutB
+  Write-TaskFile "$Day-002" 'Fuji sampler box' '36' $OutB
   Invoke-Task 'demo-control' "$Day-002"
   Write-Output "Output ($OutB):"; Show-File (Join-Path $Demo $OutB)
   $v = Review (Join-Path $Demo $OutB) '36'; Write-Output "Check: $v"
@@ -97,7 +97,7 @@ if ($Control) {
 }
 
 Write-Output $Line; Write-Output 'RUN 1: task A (Honeycrisp gift box, $48). House rule not given.'; Write-Output $Line
-New-Task "$Day-001" 'Honeycrisp gift box' '48' $OutA
+Write-TaskFile "$Day-001" 'Honeycrisp gift box' '48' $OutA
 Invoke-Task 'demo-run1' "$Day-001"
 Write-Output "Output ($OutA):"; Show-File (Join-Path $Demo $OutA)
 $v1 = Review (Join-Path $Demo $OutA) '48'; Write-Output "Check: $v1"
@@ -109,7 +109,7 @@ if ($mistake1) {
 }
 
 Write-Output $Line; Write-Output 'RUN 2: new session, task B (Fuji sampler box, $36). House rule still not given in the task.'; Write-Output $Line
-New-Task "$Day-002" 'Fuji sampler box' '36' $OutB
+Write-TaskFile "$Day-002" 'Fuji sampler box' '36' $OutB
 Invoke-Task 'demo-run2' "$Day-002"
 $hasLesson = [IO.File]::ReadAllText((Join-Path $Demo 'agents\logs\.prompt-demo-run2.md')).Contains('never $48')
 Write-Output ("Prompt for run 2 contains the lesson: " + $(if ($hasLesson) { 'yes (agents/logs/.prompt-demo-run2.md)' } else { 'no' }))

@@ -16,7 +16,7 @@ function Clean([string]$s) { return ($s -replace $Ctrl, '?') }
 if ($args.Count -lt 1) { Fail 'usage: lessons.ps1 --last N | --area AREA | --prompt [AREA] | add AREA RULE WHY HOW | recurring | check' 2 }
 if (-not (Test-Path -LiteralPath $F)) { Fail "$F not found" 1 }
 
-function Get-Entries {
+function Get-Entry {
   $list = New-Object System.Collections.ArrayList
   $cur = $null
   foreach ($line in [IO.File]::ReadAllLines($F)) {
@@ -40,17 +40,17 @@ function Show-Entry($e) {
 switch ($args[0]) {
   '--last' {
     $n = 50; if ($args.Count -ge 2) { $n = [int]$args[1] }
-    $e = Get-Entries; $start = [Math]::Max(0, $e.Count - $n)
+    $e = Get-Entry; $start = [Math]::Max(0, $e.Count - $n)
     for ($i = $start; $i -lt $e.Count; $i++) { Show-Entry $e[$i] }
   }
   '--area' {
     if ($args.Count -lt 2) { Fail 'usage: lessons.ps1 --area AREA' 2 }
     $want = $args[1].ToLower()
-    foreach ($x in (Get-Entries)) { if ($x.Area -eq $want) { Show-Entry $x } }
+    foreach ($x in (Get-Entry)) { if ($x.Area -eq $want) { Show-Entry $x } }
   }
   '--prompt' {
     $want = ''; if ($args.Count -ge 2) { $want = $args[1].ToLower() }
-    $e = Get-Entries
+    $e = Get-Entry
     for ($i = 0; $i -lt $e.Count; $i++) {
       if ($i -ge $e.Count - 50 -or ($want -ne '' -and $e[$i].Area -eq $want)) { Show-Entry $e[$i] }
     }
@@ -72,7 +72,7 @@ switch ($args[0]) {
   }
   'recurring' {
     $areas = @{}; $rules = @{}; $text = @{}
-    foreach ($x in (Get-Entries)) {
+    foreach ($x in (Get-Entry)) {
       if ($x.Head -notmatch '^## \d') { continue }
       $areas[$x.Area] = 1 + [int]$areas[$x.Area]
       $r = ($x.Head -replace '^[^|]*\|[^|]*\|', '').Trim()
@@ -86,7 +86,7 @@ switch ($args[0]) {
   }
   'check' {
     $bad = 0
-    foreach ($x in (Get-Entries)) {
+    foreach ($x in (Get-Entry)) {
       $body = @($x.Lines)
       if ($x.Head -cnotmatch '^## \d{4}-\d{2}-\d{2} \| [a-z0-9][a-z0-9-]* \| [^|]+$') { Write-Output "bad heading: $(Clean $x.Head)"; $bad = 1 }
       elseif (-not ($body | Where-Object { $_ -cmatch '^Why: .' })) { Write-Output "missing Why: line: $(Clean $x.Head)"; $bad = 1 }
