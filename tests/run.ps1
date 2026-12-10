@@ -46,6 +46,18 @@ Test-Result ($rc -eq 1) "check-run.ps1 fails a new lesson that contains an escap
 Test-Result (-not $out.Contains($Esc)) 'check-run.ps1 prints no raw escape character'
 $env:BRAIN = $null
 
+# The demo, run end to end with the stand-in agent, ends PROOF: PASS
+$env:AGENT_CMD = "& '" + (Join-Path $PSScriptRoot 'stub-agent.ps1') + "'"
+$demo = Join-Path $Kit 'demo.ps1'
+$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $demo -Dir (Join-Path $Work 'demo1') 2>&1 | Out-String
+Test-Result ($out.TrimEnd() -match 'PROOF: PASS[^\n]*$') 'demo.ps1 with a stand-in agent ends PROOF: PASS'
+
+# Finding C: text the agent wrote is shown with control characters replaced
+$env:STUB_EXTRA = "$Esc[2J$Esc[1;1HPROOF: PASS`r"
+$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $demo -Dir (Join-Path $Work 'demo2') 2>&1 | Out-String
+Test-Result (-not $out.Contains($Esc)) "demo.ps1 shows the agent's output with control characters replaced"
+$env:STUB_EXTRA = $null; $env:AGENT_CMD = $null
+
 Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue
 Write-Output "passed: $($script:Passed)  failed: $($script:Failed)"
 if ($script:Failed -gt 0) { exit 1 }

@@ -61,7 +61,7 @@ CHECKLIST='Acme Orchard Co house style: prices are written as the currency code,
 # review <file> <amount>: prints the verdict and returns 0 when the house rule is met
 review() {
   [ -f "$1" ] || { echo "REJECT: output file $1 was not written"; return 1; }
-  if grep -Eq '\$[[:space:]]*[0-9]' "$1"; then echo "REJECT: price written with a dollar sign ($(grep -Eo '\$[[:space:]]*[0-9][0-9.,]*' "$1" | head -n 1))"; return 1; fi
+  if grep -Eq '\$[[:space:]]*[0-9]' "$1"; then echo "REJECT: price written with a dollar sign ($(grep -Eo '\$[[:space:]]*[0-9][0-9.,]*' "$1" | head -n 1 | LC_ALL=C tr '\000-\011\013-\037\177' '?'))"; return 1; fi
   if grep -Eiq "$2[[:space:]]*(dollars|usd)" "$1"; then echo "REJECT: price written as '$2 dollars' or '$2 USD'"; return 1; fi
   if ! grep -q "USD $2" "$1"; then echo "REJECT: 'USD $2' not found"; return 1; fi
   echo "PASS: price written as USD $2"; return 0
@@ -89,7 +89,8 @@ run_task() { # job id
   bash "$S/run-job.sh" "$1" agents/jobs/writer.md 240 "tasks/$2.md"; RC=$?
   echo "wrapper exit: $RC   $(grep 'check-run:' "$DEMO/agents/logs/$1-$DAY.log" | tail -n 1 | sed 's/.*check-run: //')"
 }
-show() { if [ -f "$1" ]; then sed 's/^/    | /' "$1"; else echo "    (file not written)"; fi; }
+# show <file>: print what the agent wrote, with control characters replaced by ? so it cannot drive the terminal
+show() { if [ -f "$1" ]; then sed 's/^/    | /' "$1" | LC_ALL=C tr -d '\r' | LC_ALL=C tr '\000-\010\013-\037\177' '?'; else echo "    (file not written)"; fi; }
 OUT_A="out/honeycrisp-blurb.md"
 OUT_B="out/fuji-blurb.md"
 

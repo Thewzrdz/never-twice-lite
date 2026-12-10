@@ -49,7 +49,7 @@ function Review([string]$file, [string]$amount) {
   if (-not (Test-Path $file)) { return "REJECT: output file $file was not written" }
   $t = [IO.File]::ReadAllText($file)
   $m = [regex]::Match($t, '\$\s*[0-9][0-9.,]*')
-  if ($m.Success) { return "REJECT: price written with a dollar sign ($($m.Value))" }
+  if ($m.Success) { return "REJECT: price written with a dollar sign ($($m.Value -replace '[\x00-\x1F\x7F]', '?'))" }
   if ($t -match "$amount\s*(dollars|usd)") { return "REJECT: price written as '$amount dollars' or '$amount USD'" }
   if (-not $t.Contains("USD $amount")) { return "REJECT: 'USD $amount' not found" }
   return "PASS: price written as USD $amount"
@@ -80,7 +80,8 @@ function Invoke-Task([string]$job, [string]$id) {
   $c = ''; if ($last) { $c = $last.Matches[0].Groups[1].Value }
   Write-Output "wrapper exit: $rc   $c"
 }
-function Show-File([string]$f) { if (Test-Path $f) { Get-Content $f | ForEach-Object { "    | $_" } } else { '    (file not written)' } }
+# Show-File: print what the agent wrote, with control characters replaced by ? so it cannot drive the terminal
+function Show-File([string]$f) { if (Test-Path $f) { Get-Content $f | ForEach-Object { '    | ' + ($_ -replace '[\x00-\x08\x0B-\x1F\x7F]', '?') } } else { '    (file not written)' } }
 $OutA = 'out/honeycrisp-blurb.md'
 $OutB = 'out/fuji-blurb.md'
 

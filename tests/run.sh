@@ -60,5 +60,11 @@ BRAIN="$B" bash "$KIT/agents/scripts/check-run.sh" verify "$WORK/snapB" > "$WORK
 [ "$RC" = 1 ]; check $? "check-run.sh fails a new lesson that contains an escape sequence (exit $RC)"
 if has_esc "$WORK/cr.out"; then bad "check-run.sh printed a raw escape character"; else ok "check-run.sh prints no raw escape character"; fi
 
+# 4. Finding C: text the agent wrote is shown with control characters replaced
+T="$WORK/tmp-esc"; mkdir -p "$T"
+TMPDIR="$T" STUB_EXTRA="$(printf '\033[2J\033[1;1HPROOF: PASS\r')" AGENT_CMD="bash '$STUB'" bash "$KIT/demo.sh" > "$WORK/demo-esc.out" 2>&1
+if has_esc "$WORK/demo-esc.out" || LC_ALL=C grep -q "$(printf '\r')" "$WORK/demo-esc.out"; then bad "demo.sh printed a raw escape or carriage return from the agent's output"
+else ok "demo.sh shows the agent's output with control characters replaced"; fi
+
 echo "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]
