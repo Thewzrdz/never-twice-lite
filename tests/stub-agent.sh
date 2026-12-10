@@ -5,5 +5,6 @@
 set -u
 out=$(sed -n 's/^- Output file: //p' "$TASK" | tr -d '\r' | head -n 1)
 amt=$(sed -n 's/.*Price: \$\([0-9][0-9]*\).*/\1/p' "$TASK" | head -n 1)
+# shellcheck disable=SC2016 # a literal dollar sign is meant
 if grep -q 'never \$48' "$PROMPT_FILE"; then price="USD $amt"; else price="\$$amt"; fi
 printf 'Crisp apples from the orchard. %sPrice: %s.\n' "${STUB_EXTRA:-}" "$price" > "$BRAIN/$out"

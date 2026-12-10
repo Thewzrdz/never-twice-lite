@@ -50,6 +50,7 @@ line() { echo "------------------------------------------------------------"; }
 
 # minimal setup: a fresh folder with a copy of the scripts, the starter lessons file and the demo job
 mkdir -p "$DEMO/agents/scripts" "$DEMO/agents/jobs" "$DEMO/tasks" "$DEMO/out" || { echo "setup failed"; exit 1; }
+# shellcheck disable=SC2015 # the message and exit must run when any of the three copies fails
 cp "$KIT"/agents/scripts/* "$S/" && cp "$KIT/agents/LESSONS.md" "$DEMO/agents/" && cp "$KIT/agents/jobs/writer.md" "$DEMO/agents/jobs/" || { echo "setup failed"; exit 1; }
 chmod +x "$S"/*.sh 2>/dev/null
 export BRAIN="$DEMO"
@@ -57,6 +58,7 @@ echo "Demo folder: $DEMO"
 echo "Agent: $WHO"
 
 # The house rule lives only here, in the check. No file in the demo folder mentions it.
+# shellcheck disable=SC2016 # literal text with a dollar sign, nothing to expand
 CHECKLIST='Acme Orchard Co house style: prices are written as the currency code, a space, then the number (USD 48). Never "$48", never "48 dollars".'
 # review <file> <amount>: prints the verdict and returns 0 when the house rule is met
 review() {
@@ -124,6 +126,7 @@ esac
 line; echo "RUN 2: new session, task B (Fuji sampler box, \$36). House rule still not given in the task."; line
 new_task "$DAY-002" "Fuji sampler box" 36 "$OUT_B"
 run_task demo-run2 "$DAY-002"
+# shellcheck disable=SC2016 # a literal dollar sign is meant
 if grep -q 'never \$48' "$DEMO/agents/logs/.prompt-demo-run2.md"; then echo "Prompt for run 2 contains the lesson: yes (agents/logs/.prompt-demo-run2.md)"
 else echo "Prompt for run 2 contains the lesson: no"; fi
 echo "Output ($OUT_B):"; show "$DEMO/$OUT_B"
