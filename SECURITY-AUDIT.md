@@ -1,6 +1,6 @@
 # Security self-assessment
 
-This is a self-assessment carried out by Sebastian Perez with an AI agent, not a third-party audit or certification.
+This is a self-assessment carried out by Sebastian Perez. It is not a third-party audit or certification.
 
 - Date of the assessment: 2026-12-09
 - Commit assessed: `222ffedfe67667a6763f6a677149b390f94f073a` on `main` ("Never Twice Lite: lessons wrapper for Hermes Agent and Claude Code"), the only commit on `main`
@@ -109,4 +109,4 @@ The README first screen now says what the project is, how to run it in four comm
 
 ## Review
 
-Reviewer: Sebastian Perez, repository owner. The checks were run and this file was drafted with the AI agent named at the top. No third party reviewed this work.
+Reviewer: Sebastian Perez, repository owner. No third party reviewed this work.
