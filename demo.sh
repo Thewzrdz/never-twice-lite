@@ -34,7 +34,12 @@ else
   esac
   [ -n "$WHO" ] || { echo "The demo needs Hermes Agent (hermes) or Claude Code (claude) on PATH. It runs two real agent sessions. Install one, then run this again."; exit 1; }
 fi
-DEMO="${DIR:-${TMPDIR:-/tmp}/never-twice-demo-$(date +%Y%m%d-%H%M%S)}"
+if [ -n "$DIR" ]; then DEMO="$DIR"
+else
+  # A new folder that only you can write to (mktemp -d, mode 700), with a random part in the name so another
+  # user of a shared temp folder cannot create it first and change the scripts the demo then runs.
+  DEMO=$(mktemp -d "${TMPDIR:-/tmp}/never-twice-demo-$(date +%Y%m%d-%H%M%S)-XXXXXX") || { echo "setup failed: mktemp -d"; exit 1; }
+fi
 if [ -e "$DEMO" ] && [ -n "$(ls -A "$DEMO" 2>/dev/null)" ]; then
   echo "refused: $DEMO already exists and is not empty. The demo only runs in a new folder."; exit 2
 fi
@@ -45,6 +50,7 @@ line() { echo "------------------------------------------------------------"; }
 
 # minimal setup: a fresh folder with a copy of the scripts, the starter lessons file and the demo job
 mkdir -p "$DEMO/agents/scripts" "$DEMO/agents/jobs" "$DEMO/tasks" "$DEMO/out" || { echo "setup failed"; exit 1; }
+# shellcheck disable=SC2015 # the message and exit must run when any of the three copies fails
 cp "$KIT"/agents/scripts/* "$S/" && cp "$KIT/agents/LESSONS.md" "$DEMO/agents/" && cp "$KIT/agents/jobs/writer.md" "$DEMO/agents/jobs/" || { echo "setup failed"; exit 1; }
 chmod +x "$S"/*.sh 2>/dev/null
 export BRAIN="$DEMO"
@@ -52,11 +58,12 @@ echo "Demo folder: $DEMO"
 echo "Agent: $WHO"
 
 # The house rule lives only here, in the check. No file in the demo folder mentions it.
+# shellcheck disable=SC2016 # literal text with a dollar sign, nothing to expand
 CHECKLIST='Acme Orchard Co house style: prices are written as the currency code, a space, then the number (USD 48). Never "$48", never "48 dollars".'
 # review <file> <amount>: prints the verdict and returns 0 when the house rule is met
 review() {
   [ -f "$1" ] || { echo "REJECT: output file $1 was not written"; return 1; }
-  if grep -Eq '\$[[:space:]]*[0-9]' "$1"; then echo "REJECT: price written with a dollar sign ($(grep -Eo '\$[[:space:]]*[0-9][0-9.,]*' "$1" | head -n 1))"; return 1; fi
+  if grep -Eq '\$[[:space:]]*[0-9]' "$1"; then echo "REJECT: price written with a dollar sign ($(grep -Eo '\$[[:space:]]*[0-9][0-9.,]*' "$1" | head -n 1 | LC_ALL=C tr '\000-\011\013-\037\177' '?'))"; return 1; fi
   if grep -Eiq "$2[[:space:]]*(dollars|usd)" "$1"; then echo "REJECT: price written as '$2 dollars' or '$2 USD'"; return 1; fi
   if ! grep -q "USD $2" "$1"; then echo "REJECT: 'USD $2' not found"; return 1; fi
   echo "PASS: price written as USD $2"; return 0
@@ -84,7 +91,8 @@ run_task() { # job id
   bash "$S/run-job.sh" "$1" agents/jobs/writer.md 240 "tasks/$2.md"; RC=$?
   echo "wrapper exit: $RC   $(grep 'check-run:' "$DEMO/agents/logs/$1-$DAY.log" | tail -n 1 | sed 's/.*check-run: //')"
 }
-show() { if [ -f "$1" ]; then sed 's/^/    | /' "$1"; else echo "    (file not written)"; fi; }
+# show <file>: print what the agent wrote, with control characters replaced by ? so it cannot drive the terminal
+show() { if [ -f "$1" ]; then sed 's/^/    | /' "$1" | LC_ALL=C tr -d '\r' | LC_ALL=C tr '\000-\010\013-\037\177' '?'; else echo "    (file not written)"; fi; }
 OUT_A="out/honeycrisp-blurb.md"
 OUT_B="out/fuji-blurb.md"
 
@@ -118,6 +126,7 @@ esac
 line; echo "RUN 2: new session, task B (Fuji sampler box, \$36). House rule still not given in the task."; line
 new_task "$DAY-002" "Fuji sampler box" 36 "$OUT_B"
 run_task demo-run2 "$DAY-002"
+# shellcheck disable=SC2016 # a literal dollar sign is meant
 if grep -q 'never \$48' "$DEMO/agents/logs/.prompt-demo-run2.md"; then echo "Prompt for run 2 contains the lesson: yes (agents/logs/.prompt-demo-run2.md)"
 else echo "Prompt for run 2 contains the lesson: no"; fi
 echo "Output ($OUT_B):"; show "$DEMO/$OUT_B"

@@ -7,6 +7,8 @@
 # AGENT picks the agent: auto (default: hermes if the hermes command is on PATH, else claude), hermes or claude.
 param([string]$Job, [string]$JobFile, [int]$Timeout = 300, [string]$Task = '')
 if (-not $Job -or -not $JobFile) { [Console]::Error.WriteLine('usage: run-job.ps1 <job-name> <job-file> [timeout-seconds] [task-file]'); exit 2 }
+# The job name becomes part of file names under agents/logs (and of a folder that is deleted with Remove-Item -Recurse), so it must be a plain name
+if ($Job -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\z') { [Console]::Error.WriteLine('run-job.ps1: the job name must be letters, digits, dot, underscore and hyphen, starting with a letter or digit'); exit 2 }
 $Brain = if ($env:BRAIN) { $env:BRAIN } else { Split-Path (Split-Path $PSScriptRoot) }
 $env:BRAIN = $Brain
 $S = Join-Path $Brain 'agents/scripts'
@@ -17,9 +19,9 @@ $Log = Join-Path $Logs "$Job-$Today.log"
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 New-Item -ItemType Directory -Force -Path $Logs | Out-Null
 
-function Write-Log([string]$m) { [IO.File]::AppendAllText($Log, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [$Job] $m`n", $Utf8) }
+function Write-RunLog([string]$m) { [IO.File]::AppendAllText($Log, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [$Job] $m`n", $Utf8) }
 function Conf([string]$k, [string]$d) {
-  $e = [Environment]::GetEnvironmentVariable($k); if ($e -ne $null) { return $e }
+  $e = [Environment]::GetEnvironmentVariable($k); if ($null -ne $e) { return $e }
   $f = Join-Path $S 'never-twice.conf'
   if (Test-Path $f) { $l = Get-Content $f | Where-Object { $_ -match "^$k=" } | Select-Object -Last 1; if ($l) { $v = $l.Substring($k.Length + 1).Trim(); if ($v) { return $v } } }
   return $d
@@ -49,13 +51,13 @@ if ($Task) {
 }
 
 # 1. pause switch: create agents/PAUSED to make every job skip
-if (Test-Path (Join-Path $Brain 'agents/PAUSED')) { Write-Log 'paused, skipping'; exit 0 }
+if (Test-Path (Join-Path $Brain 'agents/PAUSED')) { Write-RunLog 'paused, skipping'; exit 0 }
 
 # 2. lock file with stale-lock recovery (older than 2x timeout)
 if (Test-Path $Lock) {
   $age = [int]((Get-Date) - (Get-Item $Lock).LastWriteTime).TotalSeconds
-  if ($age -lt $Timeout * 2) { Write-Log 'locked, skipping'; exit 0 }
-  Write-Log "stale lock removed (${age}s old)"
+  if ($age -lt $Timeout * 2) { Write-RunLog 'locked, skipping'; exit 0 }
+  Write-RunLog "stale lock removed (${age}s old)"
 }
 [IO.File]::WriteAllText($Lock, "$PID")
 try {
@@ -91,7 +93,7 @@ try {
     if ($who -ne 'hermes' -and $who -ne 'claude') { [Console]::Error.WriteLine("run-job.ps1: AGENT must be auto, hermes or claude (got '$who')."); exit 2 }
     if (-not (Get-Command $who -ErrorAction SilentlyContinue)) { [Console]::Error.WriteLine("run-job.ps1: AGENT=$who but the $who command is not on PATH."); exit 127 }
   }
-  Write-Log "start task=$(if ($Task) { $Task } else { 'none' }) area=$areaLabel agent=$who"
+  Write-RunLog "start task=$(if ($Task) { $Task } else { 'none' }) area=$areaLabel agent=$who"
   $env:JOB = $Job; $env:PROMPT_FILE = $PromptFile; $env:TASK = $Task
   if ($who -eq 'AGENT_CMD') {
     $stub = [IO.Path]::GetTempFileName() + '.ps1'
@@ -118,21 +120,31 @@ try {
       $stdin = $PromptFile; $cwd = $Brain
     }
     $exe = $h.Source
-    if ($exe -match '\.(cmd|bat)$') { $argv = @('/d', '/c', $exe) + $argv; $exe = 'cmd.exe' }
-    $code = Invoke-Timed $exe $argv $Timeout $stdin $cwd
+    $code = $null
+    if ($exe -match '\.(cmd|bat)$') {
+      # cmd.exe parses the whole command line again, so a project folder or setting with & | < > ^ % ! or " in it would run as a command
+      $unsafe = @(@($exe) + $argv | Where-Object { $_ -match '[&|<>^%!"\r\n]' })
+      if ($unsafe.Count -gt 0) {
+        Write-RunLog "refused: $exe is a .cmd or .bat file and an argument contains a character cmd.exe interprets: $($unsafe[0] -replace '[\x00-\x1F\x7F]', '?')"
+        [Console]::Error.WriteLine("run-job.ps1: not starting $who through cmd.exe because an argument contains one of & | < > ^ % ! or a quote (move the project to a folder without them)")
+        $code = 2
+      }
+      $argv = @('/d', '/c', $exe) + $argv; $exe = 'cmd.exe'
+    }
+    if ($null -eq $code) { $code = Invoke-Timed $exe $argv $Timeout $stdin $cwd }
   }
-  Write-Log "end exit=$code"
+  Write-RunLog "end exit=$code"
 
   # 5. mechanical check of what the run changed
   $check = @(& (Join-Path $S 'check-run.ps1') verify $Snap); $checked = $LASTEXITCODE
-  foreach ($l in $check) { Write-Log "check-run: $l" }
+  foreach ($l in $check) { Write-RunLog "check-run: $l" }
   if ($checked -ne 0 -and $code -eq 0) { $code = 3 }
 
   # 6. failure: say so on standard error and in the log
   if ($code -ne 0) {
     $why = "exit $code"
     if ($checked -ne 0) { $why = 'check-run ' + (@($check | Where-Object { $_ -like 'FAIL*' }) | Select-Object -First 1) }
-    Write-Log "FAILED ($why)"
+    Write-RunLog "FAILED ($why)"
     [Console]::Error.WriteLine("run-job.ps1: $Job failed ($why). See agents/logs/$Job-$Today.log")
   }
   exit $code

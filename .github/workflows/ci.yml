@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: ShellCheck
+        run: |
+          pipx run --spec shellcheck-py==0.11.0.1 shellcheck --version
+          pipx run --spec shellcheck-py==0.11.0.1 shellcheck agents/scripts/*.sh demo.sh tests/*.sh
+
+      - name: Syntax check with bash -n
+        run: |
+          for f in agents/scripts/*.sh demo.sh tests/*.sh; do
+            echo "bash -n $f"
+            bash -n "$f"
+          done
+
+      - name: PSScriptAnalyzer (fails on any warning or error)
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+          Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0
+          "PSScriptAnalyzer $((Get-Module PSScriptAnalyzer).Version)"
+          $files = Get-ChildItem -Recurse -File -Include *.ps1, *.psm1
+          $all = $files | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName }
+          $all | Format-Table Severity, RuleName, ScriptName, Line, Message -AutoSize -Wrap | Out-String -Width 200
+          $bad = @($all | Where-Object { $_.Severity -in 'Warning', 'Error', 'ParseError' })
+          "$($files.Count) files, $(@($all).Count) findings, $($bad.Count) warnings or errors"
+          if ($bad.Count -gt 0) { exit 1 }
+
+      - name: Bash tests (runs demo.sh with a stand-in agent)
+        run: bash tests/run.sh
+
+  windows-test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: PowerShell tests (runs demo.ps1 with a stand-in agent)
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/run.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Secret scan of the full git history (gitleaks)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" version
+          "$RUNNER_TEMP/gitleaks" git --redact --log-opts="--all" -v .
+
+      - name: No env or key files in the tree
+        run: |
+          hits=$(git ls-files | grep -iE '(^|/)\.env($|\.)|\.(pem|key|p12|pfx)$|id_rsa|id_ed25519' | grep -v '\.env\.example$' || true)
+          if [ -n "$hits" ]; then echo "Committed env or key files:"; echo "$hits"; exit 1; fi
+          echo "none"
+
+      - name: YAML lint
+        run: |
+          pipx run yamllint==1.38.0 --strict -d "{extends: relaxed, rules: {line-length: disable}}" .
+
+      - name: Workflow static analysis (zizmor)
+        run: pipx run zizmor==1.33.1 --offline .github/workflows
+
+      - name: SECURITY.md has a private reporting link
+        run: grep -F "https://github.com/${GITHUB_REPOSITORY}/security/advisories/new" SECURITY.md

@@ -4,6 +4,19 @@
 
 AI agents run through Hermes Agent or Claude Code forget everything between sessions, so a mistake fixed on Monday can come back on Tuesday. Never Twice Lite is a small wrapper that keeps an append-only lessons file and puts it into the prompt of every scheduled run, plus a check that the file was only appended to.
 
+Run it (bash; needs git, and Claude Code or Hermes Agent on your PATH for the demo):
+
+```bash
+git clone https://github.com/Thewzrdz/never-twice-lite.git
+cd never-twice-lite
+bash tests/run.sh   # script checks with a stand-in agent, no model is called
+bash demo.sh        # two real agent runs, usually a few minutes
+```
+
+Not built yet: real model runs were made on Windows 11 only (CI runs the scripts on Linux and Windows with a stand-in agent), the Hermes branch of `run-job.ps1` was only checked with a stub, and the demo is one task run once, not a measurement. The playbook, role prompts, skills, templates and setup scripts are only in the full kit (see Lite vs full kit below).
+
+Security: see [SECURITY-AUDIT.md](SECURITY-AUDIT.md) for the latest self-assessment and [SECURITY.md](SECURITY.md) to report a vulnerability.
+
 ## How it works
 
 ```
@@ -136,7 +149,7 @@ The full kit's scripts are written around Hermes Agent. This Lite repo can drive
 
 ## Tested on
 
-Windows 11 only, so far. Real model runs, each a single run, not a statistical sample:
+Windows 11 only, so far, plus the CI checks on ubuntu-latest and windows-latest (stand-in agent, no model). Real model runs, each a single run, not a statistical sample:
 
 - `bash demo.sh --agent claude` under Git Bash, with Claude Code and model `claude-sonnet-5-5`: `PROOF: PASS`.
 - `bash demo.sh --agent hermes` under Git Bash, with Hermes Agent in a throwaway profile and model `claude-sonnet-5-5`: `PROOF: PASS`.

@@ -8,6 +8,8 @@
 set -u
 [ $# -ge 2 ] || { echo "usage: run-job.sh <job-name> <job-file> [timeout-seconds] [task-file]" >&2; exit 2; }
 JOB="$1"; JOBFILE="$2"; TIMEOUT="${3:-300}"; TASK="${4:-}"
+# The job name becomes part of file names under agents/logs (and of a folder that is deleted with rm -rf), so it must be a plain name
+case "$JOB" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*) echo "run-job.sh: the job name must be letters, digits, dot, underscore and hyphen, starting with a letter or digit" >&2; exit 2;; esac
 BRAIN="${BRAIN:-$(cd "$(dirname "$0")/../.." && pwd)}"
 SCRIPTS="$BRAIN/agents/scripts"
 LOGDIR="$BRAIN/agents/logs"
